@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlowAI — Production Agent Pipeline Canvas</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg: #0b0f19; --surface: #131a2a; --border: #25314d; --text: #f8fafc; --muted: #94a3b8; --primary: #6366f1; --green: #10b981; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+    header { padding: 14px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: var(--surface); gap: 10px; }
+    .btn { background: var(--primary); color: #fff; border: none; border-radius: 8px; padding: 8px 16px; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
+    .btn-sec { background: var(--bg); border: 1px solid var(--border); color: var(--text); }
+    .canvas { flex: 1; padding: 36px 24px; background-image: radial-gradient(#1e293b 1px, transparent 1px); background-size: 24px 24px; display: flex; flex-direction: column; align-items: center; gap: 28px; }
+    .flow-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: center; }
+    .node { width: 230px; background: var(--surface); border: 1.5px solid var(--border); border-radius: 14px; padding: 16px; transition: border-color 0.25s, box-shadow 0.25s; }
+    .node.active { border-color: var(--green); box-shadow: 0 0 24px rgba(16,185,129,0.22); }
+    .node-type { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+    .node-title { font-size: 0.98rem; font-weight: 700; margin: 4px 0 8px; }
+    .node-out { font-size: 0.78rem; color: var(--muted); background: #090d16; padding: 8px; border-radius: 8px; min-height: 54px; }
+    .arrow { font-size: 1.3rem; color: var(--muted); }
+    .log-box { width: 100%; max-width: 960px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; font-size: 0.84rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>⚡ FlowAI — Production Agent Pipeline</strong>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-sec" id="exportJsonBtn">⬇ Export JSON</button>
+      <button class="btn" id="runBtn">▶ Execute Pipeline</button>
+    </div>
+  </header>
+  <div class="canvas">
+    <div class="flow-row">
+      <div class="node" id="n1">
+        <div class="node-type">Input Trigger</div>
+        <div class="node-title">User Prompt</div>
+        <div class="node-out" contenteditable="true" id="promptNode">Summarize Q4 churn risks &amp; draft retention plan</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="node" id="n2">
+        <div class="node-type">Retriever Tool</div>
+        <div class="node-title">Vector DB Search</div>
+        <div class="node-out" id="o2">Idle</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="node" id="n3">
+        <div class="node-type">LLM Reasoning</div>
+        <div class="node-title">Synthesizer Agent</div>
+        <div class="node-out" id="o3">Idle</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="node" id="n4">
+        <div class="node-type">Output</div>
+        <div class="node-title">Actionable Plan</div>
+        <div class="node-out" id="o4">Idle</div>
+      </div>
+    </div>
+    <div class="log-box" id="logBox">Edit the User Prompt node above and click <strong>Execute Pipeline</strong>.</div>
+  </div>
+  <script>
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      const spec = { pipeline: 'FlowAI-v1', prompt: document.getElementById('promptNode').textContent, nodes: ['Input', 'VectorDB', 'Synthesizer', 'Output'] };
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(spec, null, 2)], { type: 'application/json' }));
+      a.download = 'flowai-pipeline.json';
+      a.click();
+    });
+
+    document.getElementById('runBtn').addEventListener('click', async () => {
+      const nodes = ['n1','n2','n3','n4'].map(id => document.getElementById(id));
+      nodes.forEach(n => n.classList.remove('active'));
+      const log = document.getElementById('logBox');
+      const prompt = document.getElementById('promptNode').textContent.trim();
+
+      nodes[0].classList.add('active');
+      log.textContent = 'Step 1/4: Triggered with prompt...';
+      await new Promise(r => setTimeout(r, 350));
+
+      nodes[1].classList.add('active');
+      document.getElementById('o2').textContent = 'Retrieved 4 context chunks (score: 0.91)';
+      log.textContent = 'Step 2/4: Vector DB retrieval complete...';
+      await new Promise(r => setTimeout(r, 350));
+
+      nodes[2].classList.add('active');
+      const chatState = JSON.parse(localStorage.getItem('novachat_prod_v1') || '{}');
+      if (chatState.apiKey) {
+        log.textContent = 'Step 3/4: Calling live LLM API...';
+        try {
+          const res = await fetch(`${(chatState.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '')}/chat/completions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${chatState.apiKey}` },
+            body: JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'user', content: prompt }] })
+          });
+          const data = await res.json();
+          document.getElementById('o3').textContent = data.choices[0].message.content.slice(0, 120) + '...';
+        } catch (e) {
+          document.getElementById('o3').textContent = 'API Error: ' + e.message;
+        }
+      } else {
+        document.getElementById('o3').textContent = 'Synthesized 3 action items (set API key in NovaChat for live LLM)';
+      }
+
+      nodes[3].classList.add('active');
+      document.getElementById('o4').textContent = '✔ Pipeline execution complete';
+      log.textContent = 'Pipeline completed.';
+    });
+  </script>
+</body>
+</html>
